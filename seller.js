@@ -335,6 +335,28 @@ async function renderSellerWorkspace(container, seller) {
   }
 
   ensureSellerStoreExtensions(liveSeller);
+
+  if (typeof loadSellerProductsFromSupabase === "function") {
+    const remoteProducts = await loadSellerProductsFromSupabase(liveSeller.email);
+    if (Array.isArray(remoteProducts) && remoteProducts.length > 0) {
+      const others = (memoryStore.products || []).filter((p) => p.sellerEmail !== liveSeller.email);
+      const mapped = remoteProducts.map((rp) => ({
+        id: rp.id || Date.now() + Math.random(),
+        name: rp.name,
+        category: rp.category,
+        price: Number(rp.price || 0),
+        weight: rp.weight || "",
+        packaging: rp.packaging || "",
+        desc: rp.description || "",
+        seller: rp.seller_name || liveSeller.shopName,
+        sellerEmail: rp.seller_email || liveSeller.email,
+        emoji: "🛍️",
+        status: rp.status || "Pending Approval"
+      }));
+      memoryStore.products = [...mapped, ...others];
+    }
+  }
+
   memoryStore.users[liveSeller.email] = liveSeller;
   saveState();
 
@@ -1300,6 +1322,10 @@ function handleAdvancedProductSubmit(event, sellerEmail) {
 
   memoryStore.products.unshift(product);
   saveState();
+
+  if (typeof saveProductToSupabase === "function") {
+    saveProductToSupabase(product);
+  }
 
   event.target.reset();
   if (fb) {
