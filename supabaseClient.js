@@ -261,3 +261,60 @@ async function updateSellerProfileInSupabase(email, updatesObj) {
     return false;
   }
 }
+async function loadSellerProductsFromSupabase(sellerEmail) {
+  if (!isSupabaseReady() || !sellerEmail) return null;
+
+  try {
+    const encodedEmail = encodeURIComponent(sellerEmail);
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/products?seller_email=eq.${encodedEmail}&select=*`,
+      {
+        method: "GET",
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+        }
+      }
+    );
+
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.error("Seller products load error:", err);
+    return null;
+  }
+}
+
+async function saveProductToSupabase(productObj) {
+  if (!isSupabaseReady() || !productObj) return false;
+
+  try {
+    const payload = {
+      name: productObj.name,
+      category: productObj.category,
+      price: Number(productObj.price),
+      weight: productObj.weight || null,
+      packaging: productObj.packaging || null,
+      description: productObj.desc || null,
+      seller_name: productObj.seller || null,
+      seller_email: productObj.sellerEmail,
+      status: productObj.status || "Pending Approval"
+    };
+
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/products`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+        "Prefer": "return=representation"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    return res.ok;
+  } catch (err) {
+    console.error("Product save error:", err);
+    return false;
+  }
+}
