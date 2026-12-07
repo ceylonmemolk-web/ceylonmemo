@@ -211,3 +211,53 @@ async function saveUserToSupabase(userObj) {
     return false;
   }
 }
+async function loadSellerProfileFromSupabase(email) {
+  if (!isSupabaseReady() || !email) return null;
+
+  try {
+    const encodedEmail = encodeURIComponent(email);
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/users?email=eq.${encodedEmail}&select=*`,
+      {
+        method: "GET",
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+        }
+      }
+    );
+
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return rows && rows.length > 0 ? rows[0] : null;
+  } catch (err) {
+    console.error("Seller profile load error:", err);
+    return null;
+  }
+}
+
+async function updateSellerProfileInSupabase(email, updatesObj) {
+  if (!isSupabaseReady() || !email || !updatesObj) return false;
+
+  try {
+    const encodedEmail = encodeURIComponent(email);
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/users?email=eq.${encodedEmail}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+          "Prefer": "return=representation"
+        },
+        body: JSON.stringify(updatesObj)
+      }
+    );
+
+    return res.ok;
+  } catch (err) {
+    console.error("Seller profile update error:", err);
+    return false;
+  }
+}
