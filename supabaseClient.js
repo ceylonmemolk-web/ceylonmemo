@@ -1637,3 +1637,68 @@ async function saveOrderToSupabase(orderObj) {
     return false;
   }
 }
+async function loadAllProductsForAdminFromSupabase() {
+  if (!isSupabaseReady()) return null;
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/products?select=*`, {
+      method: "GET",
+      headers: {
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+      }
+    });
+
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.error("Admin products load error:", err);
+    return null;
+  }
+}
+
+async function updateProductStatusInSupabase(productId, newStatus) {
+  if (!isSupabaseReady() || !productId || !newStatus) return false;
+
+  try {
+    const encodedId = encodeURIComponent(productId);
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/products?id=eq.${encodedId}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+          "Prefer": "return=representation"
+        },
+        body: JSON.stringify({ status: newStatus })
+      }
+    );
+
+    return res.ok;
+  } catch (err) {
+    console.error("Product status update error:", err);
+    return false;
+  }
+}
+
+async function loadAllOrdersForAdminFromSupabase() {
+  if (!isSupabaseReady()) return null;
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/orders?select=*`, {
+      method: "GET",
+      headers: {
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+      }
+    });
+
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.error("Admin orders load error:", err);
+    return null;
+  }
+}
