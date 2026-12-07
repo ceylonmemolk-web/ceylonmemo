@@ -346,60 +346,6 @@ async function renderAdminWorkspace(container, adminUser) {
     return;
   }
 
-  if (typeof loadAllProductsForAdminFromSupabase === "function") {
-    const remoteProducts = await loadAllProductsForAdminFromSupabase();
-    if (Array.isArray(remoteProducts) && remoteProducts.length > 0) {
-      const mappedProducts = remoteProducts.map((rp) => ({
-        id: rp.id || Date.now() + Math.random(),
-        name: rp.name,
-        category: rp.category,
-        price: Number(rp.price || 0),
-        weight: rp.weight || "",
-        packaging: rp.packaging || "",
-        desc: rp.description || "",
-        seller: rp.seller_name || "CeylonMemo Shop",
-        sellerEmail: rp.seller_email || "",
-        emoji: "🛍️",
-        status: rp.status || "Pending Approval"
-      }));
-
-      const remoteIds = new Set(mappedProducts.map((m) => String(m.id)));
-      const remainingProducts = (memoryStore.products || []).filter((ep) => !remoteIds.has(String(ep.id)));
-      memoryStore.products = [...mappedProducts, ...remainingProducts];
-    }
-  }
-
-  if (typeof loadAllOrdersForAdminFromSupabase === "function") {
-    const remoteOrders = await loadAllOrdersForAdminFromSupabase();
-    if (Array.isArray(remoteOrders) && remoteOrders.length > 0) {
-      const mappedOrders = remoteOrders.map((ro) => ({
-        id: ro.id,
-        buyerName: ro.buyer_name || "Tourist",
-        country: ro.country || "Tourist",
-        hotel: ro.hotel || "",
-        room: ro.room || "Front Desk",
-        checkOut: ro.check_out || "",
-        shopName: ro.shop_name || "Matale Spice Co.",
-        paymentMethod: ro.payment_method || "International Card (Visa/Master)",
-        paymentRef: ro.payment_ref || "CARD-PAID",
-        paymentStatus: ro.payment_status || "Paid Online",
-        itemsSummary: ro.items_summary || "",
-        orderDate: ro.order_date || new Date().toISOString().slice(0, 10),
-        total: Number(ro.total || 0).toFixed(2),
-        status: ro.status || "Scheduled for Hotel Delivery",
-        receivedByBuyer: ro.status === "Received by Buyer"
-      }));
-
-      const remoteOrderIds = new Set(mappedOrders.map((m) => String(m.id)));
-      const remainingOrders = (memoryStore.orders || []).filter((eo) => !remoteOrderIds.has(String(eo.id)));
-      memoryStore.orders = [...mappedOrders, ...remainingOrders];
-    }
-  }
-
-  if (typeof saveState === "function") {
-    saveState();
-  }
-
   isAdminAuthenticated = true;
   const currentAdmin = adminUser || activeAdminSessionUser || {
     name: "Platform Admin",
@@ -407,6 +353,7 @@ async function renderAdminWorkspace(container, adminUser) {
     role: "admin"
   };
 
+  // Render Admin UI immediately so screen is never blank
   container.innerHTML = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; min-height: 100vh; background: #f8fafc;">
       <header style="background: #0f172a; color: #f8fafc; border-bottom: 2px solid #eab308; padding: 14px 4%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 60;">
@@ -484,7 +431,7 @@ async function renderAdminWorkspace(container, adminUser) {
           </div>
         </section>
 
-        <!-- SELLER VERIFICATION REQUESTS (GET, VIEW & APPROVE/REJECT) -->
+        <!-- SELLER VERIFICATION REQUESTS -->
         <section id="adminVerificationsSection" style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 16px; padding: 22px; box-shadow: 0 6px 18px rgba(15,23,42,0.05);">
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px;">
             <div>
@@ -522,7 +469,7 @@ async function renderAdminWorkspace(container, adminUser) {
           </section>
         </div>
 
-        <!-- TOURIST HOTEL ORDERS (NO ADMIN ORDER CANCELLATION) -->
+        <!-- TOURIST HOTEL ORDERS -->
         <section id="adminOrdersSection" style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 16px; padding: 22px;">
           <h3 style="font-size: 1.15rem; margin: 0 0 4px 0;">🏨 Tourist Hotel Orders Overview</h3>
           <p style="font-size: 0.8rem; color: #475569; margin: 0 0 12px 0;">Track hotel deliveries and advance order status without cancelling orders.</p>
@@ -537,6 +484,64 @@ async function renderAdminWorkspace(container, adminUser) {
   `;
 
   refreshAdminAll();
+
+  // Sync latest products & orders from Supabase safely in background
+  try {
+    if (typeof loadAllProductsForAdminFromSupabase === "function") {
+      const remoteProducts = await loadAllProductsForAdminFromSupabase();
+      if (Array.isArray(remoteProducts) && remoteProducts.length > 0) {
+        const mappedProducts = remoteProducts.map((rp) => ({
+          id: rp.id || Date.now() + Math.random(),
+          name: rp.name,
+          category: rp.category,
+          price: Number(rp.price || 0),
+          weight: rp.weight || "",
+          packaging: rp.packaging || "",
+          desc: rp.description || "",
+          seller: rp.seller_name || "CeylonMemo Shop",
+          sellerEmail: rp.seller_email || "",
+          emoji: "🛍️",
+          status: rp.status || "Pending Approval"
+        }));
+        const remoteIds = new Set(mappedProducts.map((m) => String(m.id)));
+        const remainingProducts = (memoryStore.products || []).filter((ep) => !remoteIds.has(String(ep.id)));
+        memoryStore.products = [...mappedProducts, ...remainingProducts];
+      }
+    }
+
+    if (typeof loadAllOrdersForAdminFromSupabase === "function") {
+      const remoteOrders = await loadAllOrdersForAdminFromSupabase();
+      if (Array.isArray(remoteOrders) && remoteOrders.length > 0) {
+        const mappedOrders = remoteOrders.map((ro) => ({
+          id: ro.id,
+          buyerName: ro.buyer_name || "Tourist",
+          country: ro.country || "Tourist",
+          hotel: ro.hotel || "",
+          room: ro.room || "Front Desk",
+          checkOut: ro.check_out || "",
+          shopName: ro.shop_name || "Matale Spice Co.",
+          paymentMethod: ro.payment_method || "International Card (Visa/Master)",
+          paymentRef: ro.payment_ref || "CARD-PAID",
+          paymentStatus: ro.payment_status || "Paid Online",
+          itemsSummary: ro.items_summary || "",
+          orderDate: ro.order_date || new Date().toISOString().slice(0, 10),
+          total: Number(ro.total || 0).toFixed(2),
+          status: ro.status || "Scheduled for Hotel Delivery",
+          receivedByBuyer: ro.status === "Received by Buyer"
+        }));
+        const remoteOrderIds = new Set(mappedOrders.map((m) => String(m.id)));
+        const remainingOrders = (memoryStore.orders || []).filter((eo) => !remoteOrderIds.has(String(eo.id)));
+        memoryStore.orders = [...mappedOrders, ...remainingOrders];
+      }
+    }
+
+    if (typeof saveState === "function") {
+      saveState();
+    }
+    refreshAdminAll();
+  } catch (err) {
+    console.error("Admin Supabase sync error:", err);
+  }
 }
 
 function refreshAdminAll() {
