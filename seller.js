@@ -318,9 +318,22 @@ function renderSellerPaymentModalHtml() {
   `;
 }
 
-function renderSellerWorkspace(container, seller) {
+async function renderSellerWorkspace(container, seller) {
   loadState();
   const liveSeller = memoryStore.users[seller.email] || seller;
+
+  if (typeof loadSellerProfileFromSupabase === "function") {
+    const remoteUser = await loadSellerProfileFromSupabase(liveSeller.email);
+    if (remoteUser) {
+      if (remoteUser.shop_name) liveSeller.shopName = remoteUser.shop_name;
+      if (remoteUser.district) liveSeller.district = remoteUser.district;
+      if (remoteUser.plan) liveSeller.plan = remoteUser.plan;
+      if (remoteUser.billing_cycle) liveSeller.billingCycle = remoteUser.billing_cycle;
+      if (remoteUser.subscription_status) liveSeller.subscriptionStatus = remoteUser.subscription_status;
+      if (remoteUser.verification_status) liveSeller.verificationStatus = remoteUser.verification_status;
+    }
+  }
+
   ensureSellerStoreExtensions(liveSeller);
   memoryStore.users[liveSeller.email] = liveSeller;
   saveState();
@@ -718,6 +731,14 @@ function submitSellerSubscriptionPayment(event) {
 
   seller.subscriptionStatus = "Pending Admin Approval";
   saveState();
+
+  if (typeof updateSellerProfileInSupabase === "function") {
+    updateSellerProfileInSupabase(sellerEmail, {
+      plan: planName,
+      billing_cycle: billingCycle,
+      subscription_status: "Pending Admin Approval"
+    });
+  }
 
   pushSellerNotification(
     sellerEmail,
@@ -1150,6 +1171,13 @@ function handleSellerVerificationSubmit(event, sellerEmail) {
   });
 
   saveState();
+
+  if (typeof updateSellerProfileInSupabase === "function") {
+    updateSellerProfileInSupabase(sellerEmail, {
+      verification_status: "Pending Admin Approval"
+    });
+  }
+
   pushSellerNotification(sellerEmail, `Verification request (${docType} • ${docNumber}) sent to Admin for approval.`);
 
   const workspace = document.getElementById("roleWorkspace");
