@@ -34,7 +34,9 @@ function recordAdminLog(category, action, target, details = "", actorEmail = ADM
     target,
     details
   });
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
 }
 
 function ensureAdminStoreExtensions() {
@@ -113,9 +115,11 @@ function renderAdminLoginScreen(container, errorMessage = "") {
   `;
 }
 
-function handleAdminLoginSubmit(event) {
+async function handleAdminLoginSubmit(event) {
   event.preventDefault();
-  loadState();
+  if (typeof loadState === "function") {
+    loadState();
+  }
   ensureAdminStoreExtensions();
 
   const inputUser = (document.getElementById("adminLoginUser")?.value || "").trim().toLowerCase();
@@ -158,7 +162,7 @@ function handleAdminLoginSubmit(event) {
   );
 
   if (container) {
-    renderAdminWorkspace(container, activeAdminSessionUser);
+    await renderAdminWorkspace(container, activeAdminSessionUser);
   }
 }
 
@@ -331,14 +335,69 @@ function renderAdminLogsSectionHtml() {
   `;
 }
 
-function renderAdminWorkspace(container, adminUser) {
-  loadState();
+async function renderAdminWorkspace(container, adminUser) {
+  if (typeof loadState === "function") {
+    loadState();
+  }
   ensureAdminStoreExtensions();
-  saveState();
 
   if (!isAdminAuthenticated && (!adminUser || adminUser.role !== "admin")) {
     renderAdminLoginScreen(container);
     return;
+  }
+
+  if (typeof loadAllProductsForAdminFromSupabase === "function") {
+    const remoteProducts = await loadAllProductsForAdminFromSupabase();
+    if (Array.isArray(remoteProducts) && remoteProducts.length > 0) {
+      const mappedProducts = remoteProducts.map((rp) => ({
+        id: rp.id || Date.now() + Math.random(),
+        name: rp.name,
+        category: rp.category,
+        price: Number(rp.price || 0),
+        weight: rp.weight || "",
+        packaging: rp.packaging || "",
+        desc: rp.description || "",
+        seller: rp.seller_name || "CeylonMemo Shop",
+        sellerEmail: rp.seller_email || "",
+        emoji: "🛍️",
+        status: rp.status || "Pending Approval"
+      }));
+
+      const remoteIds = new Set(mappedProducts.map((m) => String(m.id)));
+      const remainingProducts = (memoryStore.products || []).filter((ep) => !remoteIds.has(String(ep.id)));
+      memoryStore.products = [...mappedProducts, ...remainingProducts];
+    }
+  }
+
+  if (typeof loadAllOrdersForAdminFromSupabase === "function") {
+    const remoteOrders = await loadAllOrdersForAdminFromSupabase();
+    if (Array.isArray(remoteOrders) && remoteOrders.length > 0) {
+      const mappedOrders = remoteOrders.map((ro) => ({
+        id: ro.id,
+        buyerName: ro.buyer_name || "Tourist",
+        country: ro.country || "Tourist",
+        hotel: ro.hotel || "",
+        room: ro.room || "Front Desk",
+        checkOut: ro.check_out || "",
+        shopName: ro.shop_name || "Matale Spice Co.",
+        paymentMethod: ro.payment_method || "International Card (Visa/Master)",
+        paymentRef: ro.payment_ref || "CARD-PAID",
+        paymentStatus: ro.payment_status || "Paid Online",
+        itemsSummary: ro.items_summary || "",
+        orderDate: ro.order_date || new Date().toISOString().slice(0, 10),
+        total: Number(ro.total || 0).toFixed(2),
+        status: ro.status || "Scheduled for Hotel Delivery",
+        receivedByBuyer: ro.status === "Received by Buyer"
+      }));
+
+      const remoteOrderIds = new Set(mappedOrders.map((m) => String(m.id)));
+      const remainingOrders = (memoryStore.orders || []).filter((eo) => !remoteOrderIds.has(String(eo.id)));
+      memoryStore.orders = [...mappedOrders, ...remainingOrders];
+    }
+  }
+
+  if (typeof saveState === "function") {
+    saveState();
   }
 
   isAdminAuthenticated = true;
@@ -621,11 +680,11 @@ function resetAdminAnalyticsAllTime() {
   refreshAdminAnalytics();
 }
 
-function setAdminSellerRequestFilter(filterVal) {
+async function setAdminSellerRequestFilter(filterVal) {
   adminSellerRequestFilter = filterVal;
   const workspace = document.getElementById("roleWorkspace");
   if (workspace) {
-    renderAdminWorkspace(workspace, activeAdminSessionUser);
+    await renderAdminWorkspace(workspace, activeAdminSessionUser);
   }
 }
 
@@ -687,7 +746,7 @@ function refreshAdminVerifications() {
     .join("");
 }
 
-function approveSellerVerification(requestId) {
+async function approveSellerVerification(requestId) {
   const req = (memoryStore.sellerVerifications || []).find((v) => v.id === requestId);
   if (!req) return;
 
@@ -697,13 +756,21 @@ function approveSellerVerification(requestId) {
     seller.verificationStatus = "Verified";
   }
 
+  if (typeof updateSellerInSupabase === "function") {
+    await updateSellerInSupabase(req.sellerEmail, {
+      verification_status: "Verified"
+    });
+  }
+
   recordAdminLog(
     "verification",
     "Approved Seller Verification",
     req.shopName || req.sellerEmail,
     `${req.docType || "ID"} • ${req.docNumber || "-"}`
   );
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
   pushAdminSellerNotification(
     req.sellerEmail,
     `Admin approved your shop verification (${req.docType} • ${req.docNumber}).`
@@ -711,7 +778,7 @@ function approveSellerVerification(requestId) {
   refreshAdminAll();
 }
 
-function rejectSellerVerification(requestId) {
+async function rejectSellerVerification(requestId) {
   const req = (memoryStore.sellerVerifications || []).find((v) => v.id === requestId);
   if (!req) return;
 
@@ -721,13 +788,21 @@ function rejectSellerVerification(requestId) {
     seller.verificationStatus = "Rejected by Admin";
   }
 
+  if (typeof updateSellerInSupabase === "function") {
+    await updateSellerInSupabase(req.sellerEmail, {
+      verification_status: "Rejected by Admin"
+    });
+  }
+
   recordAdminLog(
     "verification",
     "Rejected Seller Verification",
     req.shopName || req.sellerEmail,
     `${req.docType || "ID"} • ${req.docNumber || "-"}`
   );
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
   pushAdminSellerNotification(
     req.sellerEmail,
     `Admin rejected your verification request (${req.docType} • ${req.docNumber}). Please resubmit valid details.`
@@ -776,7 +851,7 @@ function refreshAdminSubscriptionPayments() {
     .join("");
 }
 
-function approveSubscriptionPayment(paymentId) {
+async function approveSubscriptionPayment(paymentId) {
   const pay = (memoryStore.subscriptionPayments || []).find((p) => p.id === paymentId);
   if (!pay) return;
 
@@ -788,13 +863,23 @@ function approveSubscriptionPayment(paymentId) {
     seller.subscriptionStatus = "Active";
   }
 
+  if (typeof updateSellerInSupabase === "function") {
+    await updateSellerInSupabase(pay.sellerEmail, {
+      plan: pay.planName,
+      billing_cycle: pay.billingCycle,
+      subscription_status: "Active"
+    });
+  }
+
   recordAdminLog(
     "payment",
     "Approved Subscription Payment",
     pay.shopName || pay.sellerEmail,
     `${pay.planName} (${pay.billingCycle}) • ${pay.amountLabel} • Ref: ${pay.refNumber}`
   );
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
   pushAdminSellerNotification(
     pay.sellerEmail,
     `Subscription payment approved! Your ${pay.planName} (${pay.billingCycle}) is now Active.`
@@ -802,7 +887,7 @@ function approveSubscriptionPayment(paymentId) {
   refreshAdminAll();
 }
 
-function rejectSubscriptionPayment(paymentId) {
+async function rejectSubscriptionPayment(paymentId) {
   const pay = (memoryStore.subscriptionPayments || []).find((p) => p.id === paymentId);
   if (!pay) return;
 
@@ -812,13 +897,21 @@ function rejectSubscriptionPayment(paymentId) {
     seller.subscriptionStatus = "Payment Rejected";
   }
 
+  if (typeof updateSellerInSupabase === "function") {
+    await updateSellerInSupabase(pay.sellerEmail, {
+      subscription_status: "Payment Rejected"
+    });
+  }
+
   recordAdminLog(
     "payment",
     "Rejected Subscription Payment",
     pay.shopName || pay.sellerEmail,
     `${pay.planName} • Ref: ${pay.refNumber}`
   );
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
   pushAdminSellerNotification(
     pay.sellerEmail,
     `Subscription payment (Ref: ${pay.refNumber}) for ${pay.planName} was rejected by Admin.`
@@ -867,7 +960,9 @@ function updateAdminSampleStatus(sampleId, nextStatus) {
     sample.itemName,
     `Shop: ${sample.shopName || sample.sellerEmail} • Sample ID: ${sample.id}`
   );
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
   pushAdminSellerNotification(sample.sellerEmail, `Sample "${sample.itemName}" (${sample.id}) -> ${nextStatus}.`);
   refreshAdminAll();
 }
@@ -894,8 +989,8 @@ function refreshAdminProducts() {
             <div style="font-size:0.75rem; font-weight:800; color:${isApp ? "#15803d" : isRej ? "#dc2626" : "#b45309"}; margin-top:2px;">Status: ${p.status}</div>
           </div>
           <div style="display:flex; gap:6px;">
-            <button type="button" onclick="updateAdminProductStatus(${p.id}, 'Approved')" style="background:#15803d; color:#ffffff; border:none; padding:6px 11px; border-radius:7px; font-weight:700; font-size:0.76rem; cursor:pointer;">Approve</button>
-            <button type="button" onclick="updateAdminProductStatus(${p.id}, 'Rejected')" style="background:#dc2626; color:#ffffff; border:none; padding:6px 11px; border-radius:7px; font-weight:700; font-size:0.76rem; cursor:pointer;">Reject</button>
+            <button type="button" onclick="updateAdminProductStatus('${p.id}', 'Approved')" style="background:#15803d; color:#ffffff; border:none; padding:6px 11px; border-radius:7px; font-weight:700; font-size:0.76rem; cursor:pointer;">Approve</button>
+            <button type="button" onclick="updateAdminProductStatus('${p.id}', 'Rejected')" style="background:#dc2626; color:#ffffff; border:none; padding:6px 11px; border-radius:7px; font-weight:700; font-size:0.76rem; cursor:pointer;">Reject</button>
           </div>
         </div>
       `;
@@ -903,10 +998,14 @@ function refreshAdminProducts() {
     .join("");
 }
 
-function updateAdminProductStatus(productId, statusText) {
-  const prod = (memoryStore.products || []).find((p) => p.id === productId);
+async function updateAdminProductStatus(productId, statusText) {
+  const prod = (memoryStore.products || []).find((p) => String(p.id) === String(productId));
   if (!prod) return;
   prod.status = statusText;
+
+  if (typeof updateProductStatusInSupabase === "function") {
+    await updateProductStatusInSupabase(prod.id, statusText);
+  }
 
   recordAdminLog(
     "product",
@@ -914,7 +1013,9 @@ function updateAdminProductStatus(productId, statusText) {
     prod.name,
     `Shop: ${prod.seller || prod.sellerEmail} • $${Number(prod.price || 0).toFixed(2)}`
   );
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
   if (prod.sellerEmail) {
     pushAdminSellerNotification(prod.sellerEmail, `Product "${prod.name}" was marked as ${statusText} by Admin.`);
   }
@@ -953,8 +1054,8 @@ function refreshAdminOrders() {
     .join("");
 }
 
-function advanceAdminOrderStatus(orderId) {
-  const order = (memoryStore.orders || []).find((o) => o.id === orderId);
+async function advanceAdminOrderStatus(orderId) {
+  const order = (memoryStore.orders || []).find((o) => String(o.id) === String(orderId));
   if (!order) return;
   if (order.status === "Received by Buyer" || (order.status && order.status.toLowerCase().includes("cancel"))) return;
 
@@ -962,13 +1063,19 @@ function advanceAdminOrderStatus(orderId) {
     order.status === "Packed for Hotel" ? "Delivered at Reception" : "Packed for Hotel";
   order.status = nextStatus;
 
+  if (typeof updateOrderStatusInSupabase === "function") {
+    await updateOrderStatusInSupabase(order.id, nextStatus);
+  }
+
   recordAdminLog(
     "order",
     `Updated Order -> ${nextStatus}`,
     `Order #${order.id}`,
     `Buyer: ${order.buyerName} • Hotel: ${order.hotel || "-"}`
   );
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
   pushAdminBuyerNotification(order.buyerName, order.id, nextStatus);
   refreshAdminAll();
 }
