@@ -136,6 +136,10 @@ function renderPhotoOverlayCard({ categoryName, title, subtitle, badgeTop, badge
 }
 
 function ensureMultiShopSpices() {
+  if (!Array.isArray(memoryStore.products)) {
+    memoryStore.products = [];
+  }
+
   const spiceExtras = [
     {
       id: 101,
@@ -181,6 +185,9 @@ function ensureMultiShopSpices() {
 }
 
 function ensureBuyerStoreExtensions(buyerName) {
+  if (!Array.isArray(memoryStore.orders)) {
+    memoryStore.orders = [];
+  }
   if (!Array.isArray(memoryStore.buyerNotifications)) {
     memoryStore.buyerNotifications = [];
   }
@@ -260,9 +267,74 @@ function syncOrderStatusNotifications(buyerName, isInitialSync = false) {
   }
 }
 
-function renderBuyerWorkspace(container, user) {
+async function renderBuyerWorkspace(container, user) {
+  if (typeof loadState === "function") {
+    loadState();
+  }
   ensureMultiShopSpices();
   ensureBuyerStoreExtensions(user.name);
+
+  if (typeof loadApprovedProductsFromSupabase === "function") {
+    const remoteProducts = await loadApprovedProductsFromSupabase();
+    if (Array.isArray(remoteProducts) && remoteProducts.length > 0) {
+      const mappedProducts = remoteProducts.map((rp) => ({
+        id: rp.id || Date.now() + Math.random(),
+        name: rp.name,
+        category: rp.category,
+        price: Number(rp.price || 0),
+        weight: rp.weight || "",
+        packaging: rp.packaging || "",
+        desc: rp.description || "",
+        seller: rp.seller_name || "CeylonMemo Shop",
+        sellerEmail: rp.seller_email || "",
+        emoji: "🛍️",
+        status: rp.status || "Approved"
+      }));
+
+      const existingIds = new Set((memoryStore.products || []).map((p) => String(p.id)));
+      mappedProducts.forEach((mp) => {
+        if (!existingIds.has(String(mp.id))) {
+          memoryStore.products.unshift(mp);
+        } else {
+          memoryStore.products = memoryStore.products.map((ep) =>
+            String(ep.id) === String(mp.id) ? { ...ep, ...mp } : ep
+          );
+        }
+      });
+    }
+  }
+
+  if (typeof loadBuyerOrdersFromSupabase === "function") {
+    const remoteOrders = await loadBuyerOrdersFromSupabase(user.name);
+    if (Array.isArray(remoteOrders) && remoteOrders.length > 0) {
+      const mappedOrders = remoteOrders.map((ro) => ({
+        id: ro.id,
+        buyerName: ro.buyer_name || user.name,
+        country: ro.country || user.country || "Tourist",
+        hotel: ro.hotel || "",
+        room: ro.room || "Front Desk",
+        checkOut: ro.check_out || "",
+        shopName: ro.shop_name || "Matale Spice Co.",
+        paymentMethod: ro.payment_method || "International Card (Visa/Master)",
+        paymentRef: ro.payment_ref || "CARD-PAID",
+        paymentStatus: ro.payment_status || "Paid Online",
+        itemsSummary: ro.items_summary || "",
+        orderDate: ro.order_date || new Date().toISOString().slice(0, 10),
+        total: Number(ro.total || 0).toFixed(2),
+        status: ro.status || "Scheduled for Hotel Delivery",
+        receivedByBuyer: ro.status === "Received by Buyer"
+      }));
+
+      const remoteIds = new Set(mappedOrders.map((m) => String(m.id)));
+      const remainingOrders = (memoryStore.orders || []).filter((eo) => !remoteIds.has(String(eo.id)));
+      memoryStore.orders = [...mappedOrders, ...remainingOrders];
+    }
+  }
+
+  if (typeof saveState === "function") {
+    saveState();
+  }
+
   injectBuyerMotionStyles();
   buyerSelectedCategory = "All";
   buyerSearchQuery = "";
@@ -456,7 +528,7 @@ function renderBuyerWorkspace(container, user) {
   refreshBuyerCart();
   syncOrderStatusNotifications(user.name, true);
   refreshBuyerNotificationsPanel(user.name);
-  refreshBuyerOrders(user.name, true);
+  await refreshBuyerOrders(user.name, true);
   refreshBuyerReviewsList();
   refreshBuyerChat();
   setupBuyerScrollReveal();
@@ -722,7 +794,7 @@ function togglePaymentFields() {
   }
 }
 
-function placeBuyerHotelOrder(buyerName, country) {
+async function placeBuyerHotelOrder(buyerName, country) {
   const fb = document.getElementById("buyerOrderFeedback");
   const hotel = document.getElementById("checkoutHotel").value.trim();
   const room = document.getElementById("checkoutRoom").value.trim() || "Front Desk";
@@ -761,6 +833,7 @@ function placeBuyerHotelOrder(buyerName, country) {
     paymentRef,
     paymentStatus: "Paid Online",
     itemsSummary: buyerCart.map((i) => `${i.name} (${i.seller}) x${i.qty}`).join(", "),
+    orderDate: new Date().toISOString().slice(0, 10),
     total: (subtotal + 8).toFixed(2),
     status: "Scheduled for Hotel Delivery",
     receivedByBuyer: false
@@ -768,13 +841,19 @@ function placeBuyerHotelOrder(buyerName, country) {
 
   memoryStore.orders.unshift(newOrder);
   buyerLastKnownOrderStatuses[newOrder.id] = newOrder.status;
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
+
+  if (typeof saveOrderToSupabase === "function") {
+    await saveOrderToSupabase(newOrder);
+  }
 
   pushBuyerOrderNotification(buyerName, newOrder.id, newOrder.status);
 
   buyerCart = [];
   refreshBuyerCart();
-  refreshBuyerOrders(buyerName, true);
+  await refreshBuyerOrders(buyerName, true);
   refreshBuyerNotificationsPanel(buyerName);
 
   fb.style.color = "#15803d";
@@ -782,20 +861,26 @@ function placeBuyerHotelOrder(buyerName, country) {
 }
 
 // Buyer confirms parcel received ("ඕඩර් එක ගත්තා")
-function confirmBuyerOrderReceived(orderId, buyerName) {
+async function confirmBuyerOrderReceived(orderId, buyerName) {
   const order = memoryStore.orders.find((o) => o.id === orderId && o.buyerName === buyerName);
   if (!order) return;
   order.receivedByBuyer = true;
   order.status = "Received by Buyer";
   buyerLastKnownOrderStatuses[order.id] = order.status;
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
+
+  if (typeof updateOrderStatusInSupabase === "function") {
+    await updateOrderStatusInSupabase(orderId, order.status);
+  }
 
   pushBuyerOrderNotification(buyerName, order.id, "Received by Buyer — Parcel confirmed!");
-  refreshBuyerOrders(buyerName, true);
+  await refreshBuyerOrders(buyerName, true);
   refreshBuyerNotificationsPanel(buyerName);
 }
 
-function cancelBuyerOrder(orderId, buyerName) {
+async function cancelBuyerOrder(orderId, buyerName) {
   const order = memoryStore.orders.find((o) => o.id === orderId && o.buyerName === buyerName);
   if (!order) return;
   if (
@@ -807,10 +892,16 @@ function cancelBuyerOrder(orderId, buyerName) {
   }
   order.status = "Cancelled by Buyer";
   buyerLastKnownOrderStatuses[order.id] = order.status;
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
+
+  if (typeof updateOrderStatusInSupabase === "function") {
+    await updateOrderStatusInSupabase(orderId, order.status);
+  }
 
   pushBuyerOrderNotification(buyerName, order.id, "Cancelled by Buyer");
-  refreshBuyerOrders(buyerName, true);
+  await refreshBuyerOrders(buyerName, true);
   refreshBuyerNotificationsPanel(buyerName);
 }
 
@@ -850,15 +941,49 @@ function markBuyerNotificationsRead(buyerName) {
   memoryStore.buyerNotifications.forEach((n) => {
     if (n.buyerName === buyerName) n.read = true;
   });
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
   refreshBuyerNotificationsPanel(buyerName);
 }
 
-function refreshBuyerOrders(buyerName, skipStatusDiff = false) {
+async function refreshBuyerOrders(buyerName, skipStatusDiff = false) {
   const box = document.getElementById("buyerOrdersList");
   if (!box) return;
-  loadState();
+  if (typeof loadState === "function") {
+    loadState();
+  }
   ensureBuyerStoreExtensions(buyerName);
+
+  if (typeof loadBuyerOrdersFromSupabase === "function") {
+    const remoteOrders = await loadBuyerOrdersFromSupabase(buyerName);
+    if (Array.isArray(remoteOrders) && remoteOrders.length > 0) {
+      const mappedOrders = remoteOrders.map((ro) => ({
+        id: ro.id,
+        buyerName: ro.buyer_name || buyerName,
+        country: ro.country || "Tourist",
+        hotel: ro.hotel || "",
+        room: ro.room || "Front Desk",
+        checkOut: ro.check_out || "",
+        shopName: ro.shop_name || "Matale Spice Co.",
+        paymentMethod: ro.payment_method || "International Card (Visa/Master)",
+        paymentRef: ro.payment_ref || "CARD-PAID",
+        paymentStatus: ro.payment_status || "Paid Online",
+        itemsSummary: ro.items_summary || "",
+        orderDate: ro.order_date || new Date().toISOString().slice(0, 10),
+        total: Number(ro.total || 0).toFixed(2),
+        status: ro.status || "Scheduled for Hotel Delivery",
+        receivedByBuyer: ro.status === "Received by Buyer"
+      }));
+
+      const remoteIds = new Set(mappedOrders.map((m) => String(m.id)));
+      const remainingOrders = (memoryStore.orders || []).filter((eo) => !remoteIds.has(String(eo.id)));
+      memoryStore.orders = [...mappedOrders, ...remainingOrders];
+      if (typeof saveState === "function") {
+        saveState();
+      }
+    }
+  }
 
   if (!skipStatusDiff) {
     syncOrderStatusNotifications(buyerName, false);
@@ -1032,7 +1157,9 @@ function submitBuyerReview(orderId, buyerName, shopName) {
   };
 
   memoryStore.reviews.unshift(newReview);
-  saveState();
+  if (typeof saveState === "function") {
+    saveState();
+  }
   refreshBuyerReviewsList();
 
   if (fb) {
