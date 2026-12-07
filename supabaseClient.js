@@ -167,7 +167,7 @@ async function uploadMediaToSupabase(file, folder = "uploads") {
   const { data } = supabaseClient.storage.from("ceylonmemo-media").getPublicUrl(safeName);
   return data?.publicUrl || "";
 }
-async function saveUserToSupabase(userObj)  {
+async function saveUserToSupabase(userObj) {
   if (!isSupabaseReady() || !userObj || !userObj.email) return false;
 
   try {
@@ -187,7 +187,8 @@ async function saveUserToSupabase(userObj)  {
       subscription_status: userObj.subscriptionStatus || "Pending Selection",
       verification_status: userObj.verificationStatus || "Unverified"
     };
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/users`, {
+
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/users`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -196,10 +197,10 @@ async function saveUserToSupabase(userObj)  {
         "Prefer": "return=representation"
       },
       body: JSON.stringify(payload)
-            });
+    });
 
-    const text = await res.text();
     if (!res.ok) {
+      const text = await res.text();
       console.error("Supabase user save HTTP error:", res.status, text);
       return false;
     }
