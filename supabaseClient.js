@@ -1552,3 +1552,88 @@ function sendSellerChatReply(event, sellerEmail) {
   pushSellerNotification(sellerEmail, `Sent chat reply: "${text}"`);
   refreshSellerNotifications(sellerEmail);
 }
+async function loadApprovedProductsFromSupabase() {
+  if (!isSupabaseReady()) return null;
+
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/products?status=eq.Approved&select=*`,
+      {
+        method: "GET",
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+        }
+      }
+    );
+
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.error("Approved products load error:", err);
+    return null;
+  }
+}
+
+async function loadBuyerOrdersFromSupabase(buyerName) {
+  if (!isSupabaseReady() || !buyerName) return null;
+
+  try {
+    const encodedName = encodeURIComponent(buyerName);
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/orders?buyer_name=eq.${encodedName}&select=*`,
+      {
+        method: "GET",
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+        }
+      }
+    );
+
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.error("Buyer orders load error:", err);
+    return null;
+  }
+}
+
+async function saveOrderToSupabase(orderObj) {
+  if (!isSupabaseReady() || !orderObj) return false;
+
+  try {
+    const payload = {
+      id: orderObj.id,
+      buyer_name: orderObj.buyerName,
+      country: orderObj.country || "Tourist",
+      hotel: orderObj.hotel,
+      room: orderObj.room || "Front Desk",
+      check_out: orderObj.checkOut,
+      shop_name: orderObj.shopName || "Matale Spice Co.",
+      payment_method: orderObj.paymentMethod || "International Card (Visa/Master)",
+      payment_ref: orderObj.paymentRef || "CARD-PAID",
+      payment_status: orderObj.paymentStatus || "Paid Online",
+      items_summary: orderObj.itemsSummary || "",
+      order_date: orderObj.orderDate || new Date().toISOString().slice(0, 10),
+      total: Number(orderObj.total || 0),
+      status: orderObj.status || "Scheduled for Hotel Delivery"
+    };
+
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/orders`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+        "Prefer": "return=representation"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    return res.ok;
+  } catch (err) {
+    console.error("Order save error:", err);
+    return false;
+  }
+}
