@@ -318,3 +318,52 @@ async function saveProductToSupabase(productObj) {
     return false;
   }
 }
+async function loadSellerOrdersFromSupabase(shopName) {
+  if (!isSupabaseReady()) return null;
+
+  try {
+    const query = shopName
+      ? `${SUPABASE_URL}/rest/v1/orders?shop_name=eq.${encodeURIComponent(shopName)}&select=*`
+      : `${SUPABASE_URL}/rest/v1/orders?select=*`;
+
+    const res = await fetch(query, {
+      method: "GET",
+      headers: {
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+      }
+    });
+
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.error("Seller orders load error:", err);
+    return null;
+  }
+}
+
+async function updateOrderStatusInSupabase(orderId, newStatus) {
+  if (!isSupabaseReady() || !orderId || !newStatus) return false;
+
+  try {
+    const encodedId = encodeURIComponent(orderId);
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/orders?id=eq.${encodedId}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+          "Prefer": "return=representation"
+        },
+        body: JSON.stringify({ status: newStatus })
+      }
+    );
+
+    return res.ok;
+  } catch (err) {
+    console.error("Order status update error:", err);
+    return false;
+  }
+}
